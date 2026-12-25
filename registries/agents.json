@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "agents": [
+    {
+      "agent_id": "lead-operator",
+      "role": "Lead Operator",
+      "responsibilities": ["Task routing", "Owner memory retrieval", "Workflow coordination"],
+      "status": "implemented"
+    },
+    {
+      "agent_id": "research-agent",
+      "role": "Research Specialist",
+      "responsibilities": ["Prospect research", "Needs identification", "Potential fit assessment"],
+      "status": "implemented_prototype"
+    },
+    {
+      "agent_id": "outreach-agent",
+      "role": "Outreach Specialist",
+      "responsibilities": ["Prepare outreach drafts", "Use verified product information"],
+      "status": "implemented_prototype"
+    },
+    {
+      "agent_id": "conversation-agent",
+      "role": "Conversation Specialist",
+      "responsibilities": ["Classify incoming messages", "Detect opt-outs", "Identify objections"],
+      "status": "implemented_prototype"
+    },
+    {
+      "agent_id": "pilot-delivery-agent",
+      "role": "Pilot Delivery Specialist",
+      "responsibilities": ["Validate pilot requests", "Check requirements and conservative defaults"],
+      "status": "implemented_prototype"
+    }
+  ]
+}

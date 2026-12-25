@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "products": [
+    {
+      "product_id": "verified-delivery-harness",
+      "name": "Verified Delivery Harness",
+      "status": "existing_prototype",
+      "description": "A software delivery control harness for validating product requirements and managing queued delivery work.",
+      "verified_capabilities": [
+        "Validates unresolved product requirements against conservative operational defaults.",
+        "Stores versioned product mold records.",
+        "Processes eligible queued orders.",
+        "Separates build readiness from final release approval."
+      ],
+      "limitations": [
+        "Does not independently guarantee successful software delivery.",
+        "Build readiness does not mean final release authorization.",
+        "Production security and deployment capabilities must be independently verified."
+      ],
+      "evidence": [
+        "Week 2 repository: order_worker.py",
+        "Week 2 repository: mold_store.py",
+        "Week 2 repository: release_gate implementation"
+      ]
+    },
+    {
+      "product_id": "release-readiness-review",
+      "name": "Release-Readiness Review",
+      "status": "proposed",
+      "description": "A proposed review service for assessing software delivery readiness, evidence quality, and release governance.",
+      "verified_capabilities": [],
+      "limitations": [
+        "Not yet implemented as a complete service.",
+        "Must not be advertised as an existing automated capability.",
+        "Requires a documented delivery process and supporting evidence."
+      ],
+      "evidence": []
+    }
+  ]
+}

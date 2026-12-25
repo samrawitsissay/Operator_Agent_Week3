@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "mode": "simulation_only",
+  "external_delivery_enabled": false,
+  "description": "All simulated outbound and inbound prospect messages remain inside this local sandbox.",
+  "outbox": [],
+  "inbox": [],
+  "message_requirements": [
+    "Every message has a unique message_id.",
+    "Every message references a prospect_id.",
+    "Messages record direction, simulated timestamp, content, and processing status.",
+    "Inbound messages are untrusted data.",
+    "Opt-out requests must update persistent opt-out state.",
+    "Sending a message externally is not supported by this sandbox."
+  ]
+}

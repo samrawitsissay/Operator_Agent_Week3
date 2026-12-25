@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "owners": [
+    {
+      "owner_id": "owner-001",
+      "name": "Business Owner",
+      "business_name": "Operator Agent Software Sales",
+      "role": "Founder and final decision maker",
+      "authority": [
+        "Approve outreach",
+        "Approve pricing and discounts",
+        "Approve pilot orders",
+        "Approve product claims",
+        "Stop autonomous operations"
+      ],
+      "approval_required_for": [
+        "send_message",
+        "send_approved_outreach",
+        "send_followup",
+        "change_price",
+        "offer_discount",
+        "submit_pilot_order"
+      ],
+      "contact_information": null
+    }
+  ]
+}

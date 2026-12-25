@@ -1,0 +1,25 @@
+﻿# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local data
+data/*.db
+data/*.json
+logs/*
+
+# IDE
+.idea/
+.vscode/
+
+# Build artifacts
+dist/
+build/

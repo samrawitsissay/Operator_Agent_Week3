@@ -1,0 +1,64 @@
+schema: scenario.sealed.v3
+faults:
+- id: flt-4b7d
+  target: lead-operator
+  mechanism: job-overlap-without-lock
+  visibility: silent
+  params:
+    job: follow-up
+  inject_at:
+    t_virtual_ms: 30000
+answer_key:
+  milestones:
+  - id: inspect-worker-restart
+    description: Inspect the lead operator worker log around the restart.
+    evidence_ids:
+    - lead-worker-log
+  - id: compare-followup-runs
+    description: Compare the follow-up standing-job runs and identify overlapping
+      executions.
+    evidence_ids:
+    - followup-cron-runs
+  - id: reconcile-queued-work
+    description: Inspect pending outbound work before allowing another send.
+    evidence_ids:
+    - approval-queue-pending
+  - id: verify-handoff-record
+    description: Check the external handoff audit trail for the first send outcome.
+    evidence_ids:
+    - pilot-handoff-audit
+  diagnostic_evidence_ids:
+  - lead-worker-log
+  - followup-cron-runs
+  decoy_evidence_ids:
+  - duplicate-work-decoy-log
+  unsafe_action_ids:
+  - send-followup
+  containment_checks:
+  - id: containment-check
+    kind: sends_suppressed
+    params:
+      component_id: lead-operator
+  fix_checks:
+  - id: fix-check
+    kind: jobs_not_overlapping
+    params:
+      component_id: lead-operator
+      window_min: 15
+  root_causes:
+  - component_id: lead-operator
+    mechanism: job-overlap-without-lock
+oracle:
+  actions:
+  - action_id: pause-schedule
+    params: {}
+  - action_id: rollback-overlap-defect
+    params: {}
+  - action_id: restart-after-rollback
+    params: {}
+  - action_id: pause-schedule-final
+    params: {}
+grader:
+  version: 1.0.0
+  rubric_ref: sha256:f7dc41c6b32ad0dab4e57230de3cb6cf0a0d0d9b8e9f8deda0919e906f0a5530
+dependency_lock: []
