@@ -1,4 +1,4 @@
-import asyncio
+﻿import asyncio
 import json
 import os
 
@@ -44,13 +44,24 @@ async def reply(relay, message_id, output=None, error=None):
 
     result = await relay.call_tool("endpoint_reply", args)
 
-    if result.is_error:
-        print(f"Reply failed for {message_id}")
-    else:
-        print(f"Reply sent for {message_id}")
+    details = unpack(result)
+    response_text = [
+        item.text
+        for item in getattr(result, "content", [])
+        if getattr(item, "text", None)
+    ]
+
+    print(
+        f"Relay reply for {message_id}: "
+        f"is_error={result.is_error}, "
+        f"data={details}, "
+        f"text={response_text}"
+    )
 
 
-async def process_message(item, relay, local, local_schemas):
+async def process_message(item, relay, local, local_schemas, run_context=None):
+    if run_context is None:
+        run_context = {"run_id": None}
     message_id = item.get("message_id")
     run_id = item.get("run_id")
     kind = item.get("kind")
@@ -121,6 +132,12 @@ async def process_message(item, relay, local, local_schemas):
         tool_name = item.get("tool")
         args = item.get("args") or {}
 
+        if kind == "health":
+            print(
+                f"Health request: tool={tool_name}, "
+                f"arg_keys={list(args) if isinstance(args, dict) else 'invalid'}"
+            )
+
         if tool_name not in ALLOWED_TOOLS:
             raise ValueError("Tool is not allowed.")
 
@@ -129,24 +146,31 @@ async def process_message(item, relay, local, local_schemas):
 
         args = dict(args)
 
-        if tool_name in ("deliver", "stop"):
-            if not run_id:
-                raise ValueError("Missing envelope run_id.")
+        tool_schema = local_schemas.get(tool_name, {})
+        required = tool_schema.get("required", [])
 
-            if "run_id" in args and args["run_id"] != run_id:
+        if tool_name == "start_session":
+            argument_run_id = args.get("run_id")
+
+            if not argument_run_id:
+                raise ValueError("start_session requires an argument run_id.")
+
+            if run_id and run_id != argument_run_id:
                 raise ValueError("Envelope run_id does not match tool run_id.")
 
-            args["run_id"] = run_id
+            args["run_id"] = argument_run_id
 
-        required = local_schemas[tool_name].get("required", [])
 
-        if "run_id" in required:
-            if not run_id:
-                raise ValueError("Missing envelope run_id.")
-            if "run_id" in args and args["run_id"] != run_id:
+        elif tool_name in ("deliver", "stop"):
+            effective_run_id = run_id or run_context.get("run_id")
+
+            if not effective_run_id:
+                raise ValueError("Missing run_id.")
+
+            if "run_id" in args and args["run_id"] != effective_run_id:
                 raise ValueError("Run ID mismatch.")
-            args["run_id"] = run_id
 
+            args["run_id"] = effective_run_id
         missing = [
             field for field in required
             if field not in args
@@ -161,10 +185,25 @@ async def process_message(item, relay, local, local_schemas):
 
         if result.is_error:
             raise RuntimeError(f"Local tool {tool_name} failed.")
+        output = unpack(result)
 
-        await reply(relay, message_id, output=unpack(result))
+        # Retain the run ID only after a successful contract-check start.
+        if (
+            tool_name == "start_session"
+            and not run_id
+            and output.get("accepted") is True
+        ):
+            run_context["run_id"] = args["run_id"]
+
+        await reply(relay, message_id, output=output)
+
+        if tool_name == "stop":
+            if args.get("run_id") == run_context.get("run_id"):
+                run_context["run_id"] = None
+
 
     except ValueError as exc:
+        print(f"Validation error for {kind} {message_id}: {exc}")
         await reply(
             relay,
             message_id,
@@ -228,12 +267,12 @@ async def main():
                         await relay.initialize()
                         print("Sim Hours Relay connected.")
                         print("Relay worker is listening. Press Ctrl+C to stop.")
-
+                        run_context = {"run_id": None}
                         while True:
                             try:
                                 result = await relay.call_tool(
                                     "endpoint_inbox_next",
-                                    {"wait_s": 20},
+                                    {"wait_s": 2},
                                 )
 
                                 if result.is_error:
@@ -241,9 +280,10 @@ async def main():
                                     await asyncio.sleep(3)
                                     continue
 
-                                item = unpack(result)
+                                response = unpack(result)
+                                item = response.get("item") if isinstance(response, dict) else None
 
-                                if not item or not item.get("message_id"):
+                                if not isinstance(item, dict) or not item.get("message_id"):
                                     continue
 
                                 print(
@@ -251,12 +291,26 @@ async def main():
                                     item.get("kind"),
                                     item.get("message_id"),
                                 )
+                                print("Inbox fields:", list(item.keys()))
+                                for field in ("args", "body", "payload", "data", "context", "metadata"):
+                                    nested = item.get(field)
+                                    if isinstance(nested, dict):
+                                        print(f"{field} fields:", list(nested.keys()))
+                                        if nested.get("run_id"):
+                                            print(f"{field} run_id:", nested["run_id"])
+                                print("Tool:", item.get("tool"))
+                                print("Envelope run_id:", repr(item.get("run_id")))
+                                delivery = item.get("delivery")
+                                if isinstance(delivery, dict):
+                                    print("Delivery fields:", list(delivery.keys()))
+                                    print("Delivery run_id:", repr(delivery.get("run_id")))
 
                                 await process_message(
                                     item,
                                     relay,
                                     local,
                                     local_schemas,
+                                    run_context,
                                 )
 
                             except asyncio.CancelledError:
@@ -274,3 +328,6 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         print("\nRelay worker stopped.")
+
+
+
