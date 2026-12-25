@@ -127,5 +127,14 @@ def get_event_status(event_id):
 
     return result
 
+def get_event_response(event_id):
+    event = get_event_status(event_id)
 
+    if event is None:
+        return None
+
+    if event["status"] == "completed":
+        return event["response"]
+
+    return None
 initialize_event_store()

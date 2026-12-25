@@ -53,3 +53,5 @@ Run these commands from the project root in PowerShell:
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+## Week 3 submission evidence
+See [SUBMISSION_STATUS.md](SUBMISSION_STATUS.md) for verified implementation, test results, integration status, and outstanding limitations.

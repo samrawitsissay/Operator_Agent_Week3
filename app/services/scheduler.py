@@ -160,7 +160,21 @@ def fail_scheduled_task(task_id, error):
         """, (now, str(error), task_id))
 
     return cursor.rowcount == 1
+def release_scheduled_task(task_id):
+    """Return an unprocessed claimed task to the pending queue."""
+    now = datetime.now(timezone.utc).isoformat()
 
+    with get_connection() as conn:
+        cursor = conn.execute("""
+            UPDATE scheduled_tasks
+            SET status = 'pending',
+                updated_at = ?,
+                error = NULL
+            WHERE task_id = ?
+              AND status = 'claimed'
+        """, (now, task_id))
+
+    return cursor.rowcount == 1
 
 def get_scheduled_task(task_id):
     with get_connection() as conn:

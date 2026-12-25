@@ -1,8 +1,11 @@
+
 from app.agents.graph import operator_graph
+from unittest.mock import call
 from app.services.scheduler import (
     claim_due_tasks,
     complete_scheduled_task,
     fail_scheduled_task,
+    release_scheduled_task,
 )
 from app.services.event_store import (
     claim_event,
@@ -10,6 +13,7 @@ from app.services.event_store import (
     fail_event,
     get_event_status,
 )
+from app.services.session_store import get_active_session
 
 
 def build_task_state(task):
@@ -49,13 +53,34 @@ def build_task_state(task):
     return state
 
 
-def run_heartbeat(limit=10):
-    tasks = claim_due_tasks(limit=limit)
-    results = []
+def run_heartbeat(limit=10, now=None, require_active_session=False):
+    if require_active_session and get_active_session(
+        owner_id="owner-001"
+    ) is None:
+        return {
+            "processed_count": 0,
+            "results": [],
+        }
 
-    for task in tasks:
+    tasks = claim_due_tasks(limit=limit, now=now)
+    results = []
+    processed_count = 0
+
+    for index, task in enumerate(tasks):
+        if require_active_session and get_active_session(
+            owner_id="owner-001"
+        ) is None:
+            for remaining_task in tasks[index:]:
+                release_scheduled_task(remaining_task["task_id"])
+                results.append({
+                    "task_id": remaining_task["task_id"],
+                    "status": "deferred_stopped",
+                })
+            break
+
         task_id = task["task_id"]
         event_claimed = False
+        processed_count += 1
 
         try:
             event_claimed = claim_event(
@@ -113,6 +138,6 @@ def run_heartbeat(limit=10):
             })
 
     return {
-        "processed_count": len(results),
+        "processed_count": processed_count,
         "results": results,
     }

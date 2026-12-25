@@ -168,7 +168,60 @@ class TestRunHeartbeat(unittest.TestCase):
         self.assertEqual(result["results"][0]["status"], "failed")
         mock_fail_event.assert_called_once()
         mock_fail_task.assert_called_once()
+class TestHeartbeatSessionSafety(unittest.TestCase):
 
+    @patch("app.services.heartbeat.claim_due_tasks")
+    @patch("app.services.heartbeat.get_active_session", return_value=None)
+    def test_stopped_session_does_not_claim_tasks(
+        self, mock_session, mock_due
+    ):
+        result = heartbeat.run_heartbeat(
+            require_active_session=True
+        )
+
+        self.assertEqual(result["processed_count"], 0)
+        self.assertEqual(result["results"], [])
+        mock_due.assert_not_called()
+
+    @patch("app.services.heartbeat.release_scheduled_task")
+    @patch("app.services.heartbeat.get_active_session")
+    @patch("app.services.heartbeat.claim_due_tasks")
+    def test_remaining_tasks_are_released_after_stop(
+        self, mock_due, mock_session, mock_release
+    ):
+        mock_session.side_effect = [
+            {"run_id": "run-001"},
+            {"run_id": "run-001"},
+            None,
+        ]
+
+        mock_due.return_value = [
+            {"task_id": "task-001", "task_type": "research", "payload": {}},
+            {"task_id": "task-002", "task_type": "research", "payload": {}},
+        ]
+
+        with patch(
+            "app.services.heartbeat.claim_event",
+            return_value=True,
+        ), patch(
+            "app.services.heartbeat.operator_graph.invoke",
+            return_value={"assigned_agent": "research-agent", "errors": []},
+        ), patch(
+            "app.services.heartbeat.complete_event"
+        ), patch(
+            "app.services.heartbeat.complete_scheduled_task"
+        ):
+            result = heartbeat.run_heartbeat(
+                require_active_session=True
+            )
+
+        self.assertEqual(result["processed_count"], 1)
+        self.assertEqual(result["results"][0]["status"], "completed")
+        self.assertEqual(
+            result["results"][1]["status"],
+            "deferred_stopped",
+        )
+        mock_release.assert_called_once_with("task-002")
 
 if __name__ == "__main__":
     unittest.main()

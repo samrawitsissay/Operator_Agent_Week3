@@ -2,7 +2,15 @@ import unittest
 import tempfile
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
-
+from app.services.scheduler import (
+    initialize_scheduler,
+    schedule_task,
+    claim_due_tasks,
+    complete_scheduled_task,
+    fail_scheduled_task,
+    release_scheduled_task,
+    get_scheduled_task,
+)
 import app.policy.approvals as approvals
 from app.services.scheduler import (
     initialize_scheduler,
@@ -93,7 +101,27 @@ class TestScheduler(unittest.TestCase):
         task = get_scheduled_task(task_id)
         self.assertEqual(task["status"], "failed")
         self.assertEqual(task["error"], "Test failure")
+    def test_claimed_task_can_be_released(self):
+        past = (
+            datetime.now(timezone.utc) - timedelta(minutes=1)
+        ).isoformat()
 
+        task_id = schedule_task("research", {}, past)
+        claim_due_tasks()
+
+        self.assertEqual(
+            get_scheduled_task(task_id)["status"],
+            "claimed",
+        )
+
+        self.assertTrue(release_scheduled_task(task_id))
+
+        self.assertEqual(
+            get_scheduled_task(task_id)["status"],
+            "pending",
+        )
+
+        self.assertFalse(release_scheduled_task(task_id))
     def test_timezone_is_required(self):
         with self.assertRaises(ValueError):
             schedule_task("research", {}, "2026-12-25T10:00:00")
