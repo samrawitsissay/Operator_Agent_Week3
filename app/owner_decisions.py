@@ -1,21 +1,7 @@
-import argparse
-import json
-from pathlib import Path
+﻿import argparse
+import getpass
 
-from app.policy import approvals
-
-
-OWNER_REGISTRY = Path("registries/owners.json")
-
-
-def get_owner_id():
-    data = json.loads(OWNER_REGISTRY.read_text(encoding="utf-8"))
-    owners = data.get("owners", [])
-
-    if len(owners) != 1:
-        raise RuntimeError("Expected exactly one configured owner.")
-
-    return owners[0]["owner_id"]
+from app.policy import approvals, auth
 
 
 def list_pending():
@@ -44,8 +30,6 @@ def list_pending():
 
 
 def decide(approval_id, decision):
-    owner_id = get_owner_id()
-
     with approvals.get_connection() as conn:
         record = conn.execute("""
             SELECT action, resource_id, status
@@ -59,28 +43,36 @@ def decide(approval_id, decision):
     if record["status"] != "pending":
         raise ValueError("This approval has already been decided.")
 
-    approvals.decide_approval(
-        approval_id=approval_id,
-        decision=decision,
-        decided_by=owner_id,
-        expected_owner_id=owner_id
-    )
+    password = getpass.getpass("Owner password: ")
+    session_token = auth.authenticate_owner(password)
 
-    verified = (
-        decision == "approved"
-        and approvals.verify_approval(
-            approval_id,
-            record["action"],
-            record["resource_id"],
-            owner_id
+    try:
+        owner_id = auth.verify_owner_session(session_token)
+
+        approvals.decide_approval(
+            approval_id=approval_id,
+            decision=decision,
+            session_token=session_token,
         )
-    )
 
-    print("Decision recorded:", decision)
-    print("Approval ID:", approval_id)
-    print("Owner ID:", owner_id)
-    print("Approval verified:", verified)
-    print("Business action executed: False")
+        verified = (
+            decision == "approved"
+            and approvals.verify_approval(
+                approval_id,
+                record["action"],
+                record["resource_id"],
+                owner_id,
+            )
+        )
+
+        print("Decision recorded:", decision)
+        print("Approval ID:", approval_id)
+        print("Owner ID:", owner_id)
+        print("Approval verified:", verified)
+        print("Business action executed: False")
+
+    finally:
+        auth.revoke_owner_session(session_token)
 
 
 def main():
@@ -88,18 +80,25 @@ def main():
         description="Local simulated owner approval manager."
     )
 
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers = parser.add_subparsers(
+        dest="command",
+        required=True,
+    )
 
-    subparsers.add_parser("list", help="List pending approvals.")
+    subparsers.add_parser(
+        "list",
+        help="List pending approvals.",
+    )
 
     decide_parser = subparsers.add_parser(
         "decide",
-        help="Approve or reject a pending request."
+        help="Approve or reject a pending request.",
     )
+
     decide_parser.add_argument("approval_id")
     decide_parser.add_argument(
         "decision",
-        choices=["approved", "rejected"]
+        choices=["approved", "rejected"],
     )
 
     args = parser.parse_args()

@@ -23,3 +23,14 @@ logs/*
 # Build artifacts
 dist/
 build/
+
+# Temporary backups and diagnostics
+*.bak
+*.bak*
+*.backup
+*.diag-backup
+backups/
+inspect_world.py
+
+# Python runtime files
+*.log

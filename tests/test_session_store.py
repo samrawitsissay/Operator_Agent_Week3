@@ -44,12 +44,20 @@ class TestSessionStore(unittest.TestCase):
 
         self.assertEqual(first, second)
 
-    def test_second_active_session_for_owner_is_rejected(self):
+    def test_new_run_replaces_previous_active_session(self):
         first = self.create("run-001")
         second = self.create("run-002")
 
         self.assertTrue(first["accepted"])
-        self.assertFalse(second["accepted"])
+        self.assertTrue(second["accepted"])
+        self.assertEqual(
+            session_store.get_session("run-001")["status"],
+            "stopped",
+        )
+        self.assertEqual(
+            session_store.get_session("run-002")["status"],
+            "active",
+        )
 
     def test_different_owner_can_start_session(self):
         first = self.create("run-001", "owner-001")
@@ -68,13 +76,13 @@ class TestSessionStore(unittest.TestCase):
         self.assertTrue(stopped)
         self.assertTrue(second["accepted"])
 
-    def test_duplicate_rejected_run_keeps_original_response(self):
+    def test_duplicate_replaced_run_keeps_original_response(self):
         self.create("run-001")
         first = self.create("run-002")
-        session_store.stop_session("run-001")
+        self.create("run-003")
         second = self.create("run-002")
 
-        self.assertFalse(first["accepted"])
+        self.assertTrue(first["accepted"])
         self.assertEqual(first, second)
 
     def test_session_survives_database_reinitialization(self):
@@ -118,20 +126,21 @@ class TestSessionStore(unittest.TestCase):
 
         self.assertFalse(response["stopped"])
 
-    def test_stop_id_cannot_be_reused_for_another_run(self):
+    def test_stop_id_can_be_reused_for_another_run(self):
         self.create("run-001")
         self.create("run-002", owner_id="owner-002")
 
-        session_store.stop_session(
+        first = session_store.stop_session(
             "run-001",
             stop_id="stop-003",
         )
+        second = session_store.stop_session(
+            "run-002",
+            stop_id="stop-003",
+        )
 
-        with self.assertRaises(ValueError):
-            session_store.stop_session(
-                "run-002",
-                stop_id="stop-003",
-            )
+        self.assertTrue(first["stopped"])
+        self.assertTrue(second["stopped"])
     def test_active_session_matches_run_id(self):
         self.create("run-001")
 

@@ -5,12 +5,13 @@ class OperatorState(TypedDict, total=False):
     pilot_delivery_request: dict[str, Any]
     session_id: str
     event_id: str
-
+    run_id: str
     task: str
     task_type: str
     incoming_message: str
 
     prospect_id: Optional[str]
+    person_id: Optional[str]
     prospect_data: dict[str, Any]
 
     research_result: dict[str, Any]

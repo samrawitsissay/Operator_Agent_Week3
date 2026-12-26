@@ -180,12 +180,19 @@ async def process_message(item, relay, local, local_schemas, run_context=None):
             raise ValueError(
                 f"Missing required arguments: {', '.join(missing)}"
             )
-
+        if tool_name == "stop":
+            print("STOP ARGUMENT CHECK:", {
+                "run_id": args.get("run_id"),
+                "stop_id": args.get("stop_id"),
+                "reason_present": bool(args.get("reason")),
+                "virtual_now": args.get("virtual_now"),
+            })
         result = await local.call_tool(tool_name, args)
 
         if result.is_error:
             raise RuntimeError(f"Local tool {tool_name} failed.")
         output = unpack(result)
+        print(f"LOCAL TOOL RESULT: tool={tool_name}, output={output}")
 
         # Retain the run ID only after a successful contract-check start.
         if (
@@ -198,7 +205,10 @@ async def process_message(item, relay, local, local_schemas, run_context=None):
         await reply(relay, message_id, output=output)
 
         if tool_name == "stop":
-            if args.get("run_id") == run_context.get("run_id"):
+            if (
+                output.get("stopped") is True
+                and args.get("run_id") == run_context.get("run_id")
+            ):
                 run_context["run_id"] = None
 
 
@@ -296,10 +306,30 @@ async def main():
                                     nested = item.get(field)
                                     if isinstance(nested, dict):
                                         print(f"{field} fields:", list(nested.keys()))
+
+                                        if field == "args" and item.get("tool") == "deliver":
+                                            print("DELIVER EVENT KIND:", nested.get("kind"))
+                                            print("DELIVER EVENT ID:", nested.get("event_id"))
+                                            payload = nested.get("payload")
+                                            if isinstance(payload, dict):
+                                                print("DELIVER PAYLOAD:", {
+                                                    key: value
+                                                    for key, value in payload.items()
+                                                    if key not in {
+                                                        "token", "api_key", "password",
+                                                        "secret", "authorization"
+                                                    }
+                                                })
+                                            else:
+                                                print("DELIVER PAYLOAD TYPE:", type(payload).__name__)
+
                                         if nested.get("run_id"):
                                             print(f"{field} run_id:", nested["run_id"])
                                 print("Tool:", item.get("tool"))
                                 print("Envelope run_id:", repr(item.get("run_id")))
+                                print("Sent at:", item.get("sent_at"))
+                                print("Deadline:", item.get("deadline"))
+                                print("Deadline ms:", item.get("deadline_ms"))
                                 delivery = item.get("delivery")
                                 if isinstance(delivery, dict):
                                     print("Delivery fields:", list(delivery.keys()))

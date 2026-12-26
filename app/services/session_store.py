@@ -43,11 +43,16 @@ def initialize_session_store():
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS stop_requests (
-                stop_id TEXT PRIMARY KEY,
+                stop_id TEXT NOT NULL,
                 run_id TEXT NOT NULL,
                 response_json TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (run_id, stop_id)
             )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS stop_requests_by_id
+            ON stop_requests(stop_id)
         """)
 
 
@@ -91,30 +96,22 @@ def create_session(run_id, owner_id, client_name, request_data, world_token=None
         if existing:
             return json.loads(existing["response_json"])
 
-        active = conn.execute("""
-            SELECT run_id
-            FROM operator_sessions
+        # A new run replaces the previous active run for this owner.
+        # This update and the new insert are protected by the same transaction.
+        conn.execute("""
+            UPDATE operator_sessions
+            SET status = 'stopped', updated_at = ?
             WHERE owner_id = ?
               AND status = 'active'
-        """, (owner_id,)).fetchone()
+        """, (now, owner_id))
 
         session_id = str(uuid.uuid4())
-
-        if active:
-            response = {
-                "accepted": False,
-                "message": (
-                    "This owner already has an active operator session."
-                ),
-            }
-            status = "rejected"
-        else:
-            response = {
-                "accepted": True,
-                "session_id": session_id,
-                "message": "Operator session accepted.",
-            }
-            status = "active"
+        response = {
+            "accepted": True,
+            "session_id": session_id,
+            "message": "Operator session accepted.",
+        }
+        status = "active"
 
         conn.execute("""
             INSERT INTO operator_sessions (
@@ -185,16 +182,12 @@ def stop_session(run_id, stop_id=None):
 
         # A repeated stop ID must return its original response.
         existing = conn.execute("""
-            SELECT run_id, response_json
+            SELECT response_json
             FROM stop_requests
-            WHERE stop_id = ?
-        """, (stop_id,)).fetchone()
+            WHERE run_id = ? AND stop_id = ?
+        """, (run_id, stop_id)).fetchone()
 
         if existing:
-            if existing["run_id"] != run_id:
-                raise ValueError(
-                    "Stop ID has already been used for another run."
-                )
             return json.loads(existing["response_json"])
 
         session = conn.execute("""

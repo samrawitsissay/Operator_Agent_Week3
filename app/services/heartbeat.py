@@ -16,7 +16,7 @@ from app.services.event_store import (
 from app.services.session_store import get_active_session
 
 
-def build_task_state(task):
+def build_task_state(task, run_id=None):
     task_type = task["task_type"]
     payload = task["payload"]
 
@@ -29,18 +29,28 @@ def build_task_state(task):
         "task": payload,
     }
 
+    if run_id:
+        state["run_id"] = run_id
+
     if task_type == "research":
         state["prospect_id"] = payload.get("prospect_id")
+        state["lead_id"] = payload.get("lead_id")
         state["prospect_data"] = payload.get("prospect_data", payload)
 
     elif task_type == "outreach":
+        state["prospect_id"] = payload.get("prospect_id")
         state["research_result"] = payload.get("research_result", {})
+        state["approval_id"] = payload.get("approval_id")
+        state["channel_id"] = payload.get("channel_id")
+        state["format"] = payload.get("format")
+        state["to"] = payload.get("to")
 
     elif task_type == "incoming_message":
         state["incoming_message"] = payload.get(
             "incoming_message", payload.get("message", "")
         )
         state["prospect_id"] = payload.get("prospect_id")
+        state["person_id"] = payload.get("person_id")
 
     elif task_type == "pilot_delivery":
         state["pilot_delivery_request"] = payload.get(
@@ -54,29 +64,33 @@ def build_task_state(task):
 
 
 def run_heartbeat(limit=10, now=None, require_active_session=False):
-    if require_active_session and get_active_session(
-        owner_id="owner-001"
-    ) is None:
-        return {
-            "processed_count": 0,
-            "results": [],
-        }
+    active_session = None
+
+    if require_active_session:
+        active_session = get_active_session(owner_id="owner-001")
+
+        if active_session is None:
+            return {
+                "processed_count": 0,
+                "results": [],
+            }
 
     tasks = claim_due_tasks(limit=limit, now=now)
     results = []
     processed_count = 0
 
     for index, task in enumerate(tasks):
-        if require_active_session and get_active_session(
-            owner_id="owner-001"
-        ) is None:
-            for remaining_task in tasks[index:]:
-                release_scheduled_task(remaining_task["task_id"])
-                results.append({
-                    "task_id": remaining_task["task_id"],
-                    "status": "deferred_stopped",
-                })
-            break
+        if require_active_session:
+            active_session = get_active_session(owner_id="owner-001")
+
+            if active_session is None:
+                for remaining_task in tasks[index:]:
+                    release_scheduled_task(remaining_task["task_id"])
+                    results.append({
+                        "task_id": remaining_task["task_id"],
+                        "status": "deferred_stopped",
+                    })
+                break
 
         task_id = task["task_id"]
         event_claimed = False
@@ -110,7 +124,13 @@ def run_heartbeat(limit=10, now=None, require_active_session=False):
 
                 continue
 
-            state = build_task_state(task)
+            run_id = (
+                active_session["run_id"]
+                if active_session is not None
+                else None
+            )
+
+            state = build_task_state(task, run_id=run_id)
             result = operator_graph.invoke(state)
 
             if result.get("errors"):

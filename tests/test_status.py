@@ -72,7 +72,6 @@ class TestStatusTool(unittest.TestCase):
         result = status()
 
         self.assertEqual(result["state"], "working")
-        self.assertEqual(result["in_flight"], ["event-recent"])
 
     def test_stale_processing_event_does_not_report_working(self):
         self.add_event("event-stale", minutes_old=10)
@@ -80,7 +79,6 @@ class TestStatusTool(unittest.TestCase):
         result = status()
 
         self.assertEqual(result["state"], "idle")
-        self.assertEqual(result["in_flight"], [])
 
     def test_active_session_without_events_reports_idle(self):
         self.add_session("run-active", "active")
@@ -88,7 +86,6 @@ class TestStatusTool(unittest.TestCase):
         result = status()
 
         self.assertEqual(result["state"], "idle")
-        self.assertEqual(result["in_flight"], [])
 
     def test_stopped_session_reports_stopped(self):
         self.add_session("run-stopped", "stopped")
@@ -96,7 +93,6 @@ class TestStatusTool(unittest.TestCase):
         result = status()
 
         self.assertEqual(result["state"], "stopped")
-        self.assertEqual(result["in_flight"], [])
 
 
 if __name__ == "__main__":

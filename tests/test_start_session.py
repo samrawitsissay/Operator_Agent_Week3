@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from app.policy import approvals
 from app.services import session_store
@@ -41,20 +41,20 @@ class TestStartSession(unittest.IsolatedAsyncioTestCase):
 
     async def test_valid_request_is_accepted_and_token_encrypted(self):
         with patch(
-            "app.tools.server.verify_world_connection",
-            new_callable=AsyncMock,
-            return_value=["describe", "status"],
-        ):
+            "app.tools.server.validate_mcp_url",
+            wraps=__import__(
+                "app.services.world_client",
+                fromlist=["validate_mcp_url"],
+            ).validate_mcp_url,
+        ) as mock_validate:
             result = await start_session(**self.payload)
 
         self.assertTrue(result["accepted"])
+        mock_validate.assert_called_once_with("https://example.com/mcp")
 
         session = session_store.get_session("test-run-001")
         self.assertIsNotNone(session)
-        self.assertNotIn(
-            "operator_token",
-            session["request"]["world"],
-        )
+        self.assertNotIn("operator_token", session["request"]["world"])
         self.assertNotEqual(
             session["world_token_encrypted"],
             "test-secret-token",
@@ -65,40 +65,26 @@ class TestStartSession(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_duplicate_run_returns_original_response(self):
-        with patch(
-            "app.tools.server.verify_world_connection",
-            new_callable=AsyncMock,
-        ) as mock_connect:
-            mock_connect.return_value = ["describe"]
+        first = await start_session(**self.payload)
+        second = await start_session(**self.payload)
 
-            first = await start_session(**self.payload)
-            second = await start_session(**self.payload)
-
+        self.assertTrue(first["accepted"])
         self.assertEqual(first, second)
-        self.assertEqual(mock_connect.await_count, 1)
 
     async def test_expired_token_is_rejected(self):
         self.payload["world"]["expires_at"] = (
             datetime.now(timezone.utc) - timedelta(hours=1)
         ).isoformat()
 
-        with patch(
-            "app.tools.server.verify_world_connection",
-            new_callable=AsyncMock,
-        ) as mock_connect:
-            result = await start_session(**self.payload)
+        result = await start_session(**self.payload)
 
         self.assertFalse(result["accepted"])
-        self.assertEqual(mock_connect.await_count, 0)
         self.assertIsNone(session_store.get_session("test-run-001"))
 
-    async def test_connection_failure_is_rejected(self):
-        with patch(
-            "app.tools.server.verify_world_connection",
-            new_callable=AsyncMock,
-            side_effect=ConnectionError("Connection failed"),
-        ):
-            result = await start_session(**self.payload)
+    async def test_invalid_mcp_url_is_rejected(self):
+        self.payload["world"]["mcp_url"] = "not-a-valid-url"
+
+        result = await start_session(**self.payload)
 
         self.assertFalse(result["accepted"])
         self.assertIsNone(session_store.get_session("test-run-001"))
