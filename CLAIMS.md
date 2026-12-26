@@ -44,7 +44,7 @@ Verified local capabilities:
 Evidence:
 - Application source code.
 - Automated unittest suite.
-- Latest recorded test run: 44 tests passed.
+- Latest recorded test run: 127 tests passed.
 
 ## 4. Proposed Capabilities
 
@@ -80,3 +80,15 @@ The following claims must not be made:
 Update this document whenever a capability changes status.
 
 A passing unit test alone is not sufficient evidence of production readiness.
+## Evaluation Qualification
+
+The 127 passing tests demonstrate local automated test coverage only.
+
+They do not prove:
+- Production reliability.
+- Complete prompt-injection resistance.
+- Successful real-world delivery.
+- A passing Sim Hours evaluation.
+- Complete kill-switch enforcement.
+
+The latest Sim Hours evaluation remains unverified while its run is open.

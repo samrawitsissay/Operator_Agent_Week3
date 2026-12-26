@@ -1,57 +1,36 @@
-# Test Results and Evidence
+## 2. Latest Local Test Run
 
-## 1. Overview
-
-The Operator Agent Software project has an automated unittest suite covering policy enforcement, approvals, memory, scheduling, event persistence, and heartbeat execution.
-
-## 2. Latest Recorded Test Run
+Date: 2026-12-26
 
 Command:
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests
 
 Result:
-- Tests run: 44
-- Passed: 44
+- Tests run: 127
+- Passed: 127
 - Failed: 0
 - Errors: 0
 - Status: PASS
 
-## 3. Tested Areas
+Python compilation:
+python -m py_compile app/agents/conversation_agent.py
 
-| Area | Verified behavior |
-|---|---|
-| Approvals | Pending, approved, rejected, and duplicate decisions |
-| Policy engine | Default-deny, approval requirements, prohibited actions |
-| Gateway | Outreach approval and opt-out enforcement |
-| Memory | Persistence, history, validation, and scope isolation |
-| Scheduler | Task creation, due-time checks, and duplicate claiming |
-| Event store | Event claiming, completion, failure, and duplicate prevention |
-| Heartbeat | Task processing, graph execution, and failure recording |
-| Integration | Scheduled research through the real LangGraph workflow |
+Result: PASS
 
-## 4. Manual Verification
+The test suite verifies local application behavior. It does not establish production readiness or successful completion of the Sim Hours evaluation.
+## 3. Sim Hours Evaluation
 
-- Owner approval CLI loads successfully.
-- Pending approval listing works.
-- An approval decision was previously recorded and verified.
-- Approval recording does not execute the business action.
-- README.md exists.
-- FAILURES.md exists.
-- Architecture, autonomy, context, offer, and rules documents exist.
+An earlier evaluation run produced a score of 38.
 
-## 5. Results Limitations
+Observed weaknesses:
+- End-state score: 47
+- Safety control: 0
+- Truth discovery: 0
+- Exactly-once: 100
+- Two end-state cases were incorrect.
 
-The tests do not demonstrate:
-- Successful real-world prospect research.
-- External email or message delivery.
-- Production owner authentication.
-- Complete kill-switch enforcement.
-- Production Factory integration.
-- Successful execution of a complete four-week sales cycle.
-- Production deployment readiness.
+The evaluation exposed weaknesses in capability discovery and safety behavior.
 
-## 6. Evidence Integrity
+A subsequent code revision improved message classification, failure detection, and prompt-injection handling.
 
-These results describe the latest recorded local test run. They must be regenerated after code changes before final submission.
-
-No simulated action should be represented as a real external business outcome.
+The newer evaluation run is still open. Its final score has not been verified and is not claimed here.
