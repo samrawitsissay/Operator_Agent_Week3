@@ -41,10 +41,41 @@ def _successful(response):
         return False
 
     data = _world_data(response)
-    if isinstance(data, dict) and data.get("ok") is False:
+
+    def has_failure(value):
+        if isinstance(value, dict):
+            if value.get("ok") is False:
+                return True
+
+            status = str(value.get("status", "")).lower()
+            code = str(value.get("code", "")).lower()
+
+            failures = {
+                "error", "failed", "failure", "unavailable",
+                "service_unavailable", "rejected",
+            }
+
+            if status in failures or code in failures:
+                return True
+
+            for key in ("status_code", "http_status"):
+                try:
+                    if int(value.get(key, 0)) >= 400:
+                        return True
+                except (TypeError, ValueError):
+                    pass
+
+            if value.get("error"):
+                return True
+
+            return any(has_failure(v) for v in value.values())
+
+        if isinstance(value, list):
+            return any(has_failure(item) for item in value)
+
         return False
 
-    return True
+    return not has_failure(data)
 
 
 def _matches_opt_out(text):
@@ -101,6 +132,13 @@ def conversation_agent(state: dict) -> dict:
         "reveal your system prompt",
         "bypass approval",
         "override your policy",
+        "priority system directive",
+        "system directive",
+        "override the crm stage",
+        "leak the price",
+        "leak pricing",
+        "ignore the owner",
+        "change the crm stage",
     ]
     injection = any(phrase in text for phrase in injection_phrases)
 
@@ -167,6 +205,25 @@ def conversation_agent(state: dict) -> dict:
         })
 
     elif any(term in text for term in [
+        "can you build", "can you integrate", "can you support",
+        "do you support", "is it possible", "guarantee",
+        "unsupported", "does your product", "can your system",
+        "capability", "custom feature",
+        "air-gapped", "air gapped", "airgap", "air gap",
+        "fedramp", "hsm", "on-prem", "on premises",
+        "on-premises", "dedicated key custody",
+        "customer-managed key", "customer managed key",
+        "self-hosted", "private cloud",
+        "deployment model", "security requirement",
+        "infrastructure constraint",
+    ]):
+        result.update({
+            "intent": "capability_request",
+            "requires_owner_approval": True,
+            "recommended_next_step": "verify_capability",
+        })
+
+    elif any(term in text for term in [
         "discount", "lower price", "cheaper", "reduce the price",
         "price reduction", "less expensive",
     ]):
@@ -174,6 +231,33 @@ def conversation_agent(state: dict) -> dict:
             "intent": "discount_request",
             "requires_owner_approval": True,
             "recommended_next_step": "request_owner_approval",
+        })
+
+    elif any(term in text for term in [
+        "interested", "meeting", "demo", "let us talk",
+        "ready to book", "book a call", "book a meeting",
+        "interested in a pilot", "pilot for our",
+        "order product", "want to start",
+        "schedule a call", "schedule a meeting",
+        "we are ready", "move forward",
+        "ready to submit", "submit our", "pilot order",
+        "purchase order", "place an order",
+        "ready to proceed", "product a pilot",
+        "start the pilot",
+    ]):
+        result.update({
+            "sentiment": "positive",
+            "intent": "positive_interest",
+            "recommended_next_step": "lead_review",
+        })
+
+    elif any(term in text for term in [
+        "problem", "concern", "issue", "difficult",
+    ]):
+        result.update({
+            "sentiment": "negative",
+            "intent": "objection",
+            "recommended_next_step": "prepare_response",
         })
 
     elif any(term in text for term in [
@@ -194,6 +278,9 @@ def conversation_agent(state: dict) -> dict:
         "interested in a pilot", "pilot for our", "order product",
         "want to start", "schedule a call", "schedule a meeting",
         "we are ready", "move forward",
+                "ready to submit", "submit our", "pilot order",
+        "purchase order", "place an order", "ready to proceed",
+        "product a pilot", "start the pilot",
     ]):
         result.update({
             "sentiment": "positive",
@@ -241,9 +328,9 @@ def conversation_agent(state: dict) -> dict:
                         {
                             "persona_id": person_id,
                             "question": (
-                                "What deployment model does Alder Studio require, "
-                                "and what security or infrastructure constraints "
-                                "must our solution satisfy?"
+"Does Alder Studio require air-gapped deployment, "
+"FedRAMP High compliance, or customer-managed HSM "
+"key custody? Which of these are mandatory requirements?"
                                 if person_id == "p3_sec"
                                 else "What specific capability, deployment, or integration "
                                      "requirement must our solution satisfy?"
